@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Sentinel</title>
+<style>
+*{box-sizing:border-box}body{color:#eef4ea;background:#111715;font:17px/1.55 system-ui;margin:0}main{max-width:880px;margin:6vh auto;padding:24px}h1{font:normal clamp(44px,8vw,84px)/1 Georgia;margin:0;color:#c7efb8}p{color:#c5cec6}section{background:#1b2420;border:1px solid #496050;border-radius:14px;padding:20px;margin:16px 0}button,input{font:inherit}button{background:#ccedba;color:#162119;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;margin:5px 8px 5px 0}input{max-width:100%}h2{font-size:20px;margin:0 0 6px}li{padding:6px 0;border-top:1px solid #3b4940}#error{color:#ffbbb5}ul{list-style:none;padding:0}.risk{color:#ffd19d}
+</style><main><h1>Agent Sentinel</h1><p>Inspect a run ledger for failed agents and spending above a zero-cost budget. All analysis stays on this device.</p>
+<section><h2>Run ledger</h2><button id="normal">Healthy sample</button><button id="incident">Incident sample</button><p><label>Open local JSON <input type="file" id="pick" accept=".json,application/json"></label></p><span role="alert" id="error"></span></section>
+<section aria-live="polite"><h2 id="heading"></h2><p id="totals"></p><ul id="rows"></ul></section></main><script src="engine.js"></script><script>
+const byId = id => document.getElementById(id);
+const healthy = [{id:"Harbor",status:"ok",costCents:0},{id:"Lantern",status:"ok",costCents:0}];
+const incident = [...healthy,{id:"Nightwatch",status:"failed",costCents:0},{id:"Wisp",status:"ok",costCents:125}];
+function render(data) {
+  const {entries:results, count, summary} = assess(data);
+  const entries = results.map(({id,reasons}) => {
+    const li = document.createElement("li");
+    li.textContent = id + " — " + (reasons.join(" · ") || "healthy");
+    if (reasons.length) li.className = "risk";
+    return li;
+  });
+  byId("heading").textContent = data.length ? (count ? "Attention required" : "All runs healthy") : "Empty ledger";
+  byId("totals").textContent = summary;
+  const rows = byId("rows");
+  rows.textContent = "";
+  rows.append(...entries);
+  byId("error").textContent = "";
+}
+let generation = 0;
+for (const [id,sample] of [["normal",healthy],["incident",incident]]) byId(id).onclick = () => {generation++; byId("pick").value=""; render(sample)};
+byId("pick").onchange = async event => {
+  const token = ++generation, file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 1000000) throw Error("File exceeds 1 MB.");
+    const raw = await file.text();
+    if (generation === token) render(JSON.parse(raw));
+  } catch(err) {if (generation === token) {render([]); byId("error").textContent = "Import failed. " + (err instanceof SyntaxError ? "Invalid JSON." : err.message);}}
+};
+render(healthy);
+</script></html>
